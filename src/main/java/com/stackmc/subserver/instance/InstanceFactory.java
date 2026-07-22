@@ -29,6 +29,11 @@ public class InstanceFactory {
         Set<Instance> typeInstances = instances.get(instance.getType());
         if (typeInstances != null) {
             typeInstances.remove(instance);
+            // sans ce nettoyage, la map accumule une entrée vide par type mort (types one-shot des
+            // parties) ; un type encore enregistré est re-peuplé au prochain tour de generateInstances
+            if (typeInstances.isEmpty()) {
+                instances.remove(instance.getType());
+            }
         }
 
         if (autoJoinInstance == instance) {
