@@ -100,9 +100,12 @@ public class EventListener implements Listener {
             if (skippedEvents.contains(eventClass)) continue;
             if (registeredEvents.contains(eventClass)) continue; // évite les doubles registrations
 
+            // Un événement n'est écoutable que s'il déclare sa propre méthode statique getHandlerList().
+            // (Le nom du champ interne varie : "handlers" jusqu'en 1.21.x, "HANDLER_LIST" en 26.x.)
             try {
-                eventClass.getDeclaredField("handlers");
-            } catch (NoSuchFieldException e) {
+                java.lang.reflect.Method handlerListMethod = eventClass.getDeclaredMethod("getHandlerList");
+                if (!java.lang.reflect.Modifier.isStatic(handlerListMethod.getModifiers())) continue;
+            } catch (NoSuchMethodException e) {
                 continue;
             } catch (Throwable e) {
                 continue;
