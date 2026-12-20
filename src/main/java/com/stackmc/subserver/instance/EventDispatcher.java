@@ -12,19 +12,25 @@ import java.util.function.Consumer;
 public class EventDispatcher {
 
     private final Set<Dispatchable> listeners = new HashSet<>();
+    private volatile Map<Class<? extends Event>,List<Consumer<Event>>> routes=Map.of();
 
     public void dispatchEvent(Event event) {
-        listeners.stream()
-                .filter(dispatchable -> dispatchable.mappings.containsKey(event.getClass()))
-                .forEach(dispatchable -> dispatchable.mappings.get(event.getClass()).forEach(consumer -> consumer.accept(event)));
+        for(Consumer<Event> consumer:routes.getOrDefault(event.getClass(),List.of()))consumer.accept(event);
     }
 
-    public void registerListener(Listener listener) {
+    public synchronized void registerListener(Listener listener) {
         listeners.add(new Dispatchable(listener));
+        rebuild();
     }
 
-    public void unregisterListener(Listener listener) {
+    public synchronized void unregisterListener(Listener listener) {
         listeners.removeIf(dispatchable -> dispatchable.listener.equals(listener));
+        rebuild();
+    }
+    private void rebuild(){
+        Map<Class<? extends Event>,List<Consumer<Event>>> next=new HashMap<>();
+        for(var listener:listeners)listener.mappings.forEach((type,handlers)->next.computeIfAbsent(type,k->new ArrayList<>()).addAll(handlers));
+        next.replaceAll((type,handlers)->List.copyOf(handlers));routes=Map.copyOf(next);
     }
 
     private static class Dispatchable {
@@ -62,9 +68,9 @@ public class EventDispatcher {
                     }
 
                     Class<? extends Event> eventClass = parameters[0].asSubclass(Event.class);
+                    method.setAccessible(true);
                     this.mappings.computeIfAbsent(eventClass, k -> new ArrayList<>()).add(event -> {
                         try {
-                            method.setAccessible(true);
                             method.invoke(this.listener, event);
                         } catch (IllegalAccessException | InvocationTargetException e) {
                             throw new RuntimeException(e);

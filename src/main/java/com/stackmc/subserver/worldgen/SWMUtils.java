@@ -20,11 +20,11 @@ import java.util.Scanner;
 
 public class SWMUtils {
     private static String slimeFolder = null;
-    private static AdvancedSlimePaperAPI getSlimePlugin() {
+    public static AdvancedSlimePaperAPI getSlimePlugin() {
         return AdvancedSlimePaperAPI.instance();
     }
 
-    private static SlimePropertyMap getDefaultProperties() {
+    public static SlimePropertyMap getDefaultProperties() {
         SlimePropertyMap properties = new SlimePropertyMap();
 
         properties.setValue(SlimeProperties.DIFFICULTY, "normal");
