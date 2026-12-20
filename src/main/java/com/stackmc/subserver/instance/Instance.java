@@ -33,15 +33,18 @@ import java.util.stream.Collectors;
 @Getter
 public class Instance {
 
-    @Getter private static final Set<Instance> instances = new HashSet<>();
+    @Getter private static final Set<Instance> instances = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Map<UUID,Instance> worldOwners=new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile boolean closed;
 
     public static Instance getInstance(World world) {
-        return instances.stream()
-                .filter(instance -> instance.getWorlds()
-                        .stream()
-                        .anyMatch(instanciableWorld -> instanciableWorld.getWorld().equals(world)))
-                .findAny()
-                .orElse(null);
+        if(world==null)return null;
+        Instance cached=worldOwners.get(world.getUID());
+        if(cached!=null&&instances.contains(cached)&&!cached.closed)return cached;
+        for(Instance instance:instances)if(!instance.closed)for(InstanciableWorld candidate:instance.worlds)if(candidate.getWorld().equals(world)) {
+            worldOwners.put(world.getUID(),instance);return instance;
+        }
+        return null;
     }
 
     public static Instance getInstance(String name) {
@@ -51,7 +54,7 @@ public class Instance {
     private final String name;
     private final SubServer plugin;
     private final InstanceType type;
-    private final List<InstanciableWorld> worlds = new ArrayList<>();
+    private final List<InstanciableWorld> worlds = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final Set<OfflinePlayer> offlinePlayers = new HashSet<>();
     private final UUID uniqueId = UUID.randomUUID();
     @Setter private InstanceState state = InstanceState.INIT;
@@ -74,6 +77,7 @@ public class Instance {
 
     public void register() {
         instances.add(this);
+        for(var world:worlds)worldOwners.put(world.getWorld().getUID(),this);
     }
 
     public void registerListener(Listener listener) {
@@ -89,10 +93,12 @@ public class Instance {
     }
 
     public void close() {
+        if(closed)return;closed=true;
         Location fallback = Bukkit.getWorlds().get(0).getSpawnLocation();
 
         worlds.forEach(world -> {
             World bukkitWorld = world.getWorld();
+            worldOwners.remove(bukkitWorld.getUID(),this);
             String worldName = bukkitWorld.getName();
 
             // unloadWorld renvoie false (et laisse le monde en mémoire) tant qu'il
@@ -142,34 +148,24 @@ public class Instance {
                 if (!isSavable) {
                     Files.copy(src.toPath(), dest.toPath());
                 }
-            } catch (IOException e) {
-                finalCallback.accept("§cLe monde spécifié (" + worldName + ") n'existe pas.");
-                return;
-            }
-
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                try {
-                    SWMUtils.loadWorld(destWorldName, !isSavable);
-                } catch (UnknownWorldException | IOException | CorruptedWorldException | NewerFormatException |
-                         WorldLoadedException e) {
-                    finalCallback.accept("§cUne erreur est survenue lors du chargement du monde.");
-                }
-            });
-
-            World world;
-            do {
-                world = Bukkit.getWorld(destWorldName);
-            } while (world == null); // I can do this because i'm in an async thread
-
-            this.addWorld(world, isSavable);
-
-            long totalTime = System.currentTimeMillis() - startTime;
-            finalCallback.accept("Monde " + destWorldName +  " chargé en " + totalTime + "ms ou " + ((float) totalTime / 50f) + " ticks .");
+                var decoded=SWMUtils.getSlimePlugin().readWorld(SubServer.loader,destWorldName,!isSavable,SWMUtils.getDefaultProperties());
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if(closed){if(!isSavable)Bukkit.getScheduler().runTaskAsynchronously(plugin,()->SWMUtils.deleteWorld(destWorldName));return;}
+                    try {
+                        SWMUtils.getSlimePlugin().loadWorld(decoded,true);
+                        World world=Bukkit.getWorld(destWorldName);
+                        if(world==null)throw new IllegalStateException("World mount did not publish "+destWorldName);
+                        addWorld(world,isSavable);
+                        finalCallback.accept("Monde " + destWorldName + " chargé en " +(System.currentTimeMillis()-startTime)+"ms.");
+                    }catch(Exception failure){finalCallback.accept("§cUne erreur est survenue lors du chargement du monde : "+failure.getMessage());}
+                });
+            }catch(Exception failure){Bukkit.getScheduler().runTask(plugin,()->finalCallback.accept("§cUne erreur est survenue lors de la lecture du monde : "+failure.getMessage()));}
         });
     }
 
     public void addWorld(World world, boolean isSavable) {
         worlds.add(new InstanciableWorld(world,isSavable));
+        if(instances.contains(this))worldOwners.put(world.getUID(),this);
     }
 
     public void joinInstance(Player player) {

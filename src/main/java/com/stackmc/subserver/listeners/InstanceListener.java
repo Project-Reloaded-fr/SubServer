@@ -30,6 +30,10 @@ public class InstanceListener implements Listener {
         this.plugin = plugin;
     }
 
+    private boolean silent(Player player) {
+        return player.getPersistentDataContainer().has(new org.bukkit.NamespacedKey("subserver","silent_join"),org.bukkit.persistence.PersistentDataType.BYTE);
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Bukkit.getOnlinePlayers().forEach(target -> {
@@ -65,7 +69,8 @@ public class InstanceListener implements Listener {
         }
 
         instance.dispatchEvent(event);
-        instance.sendMessage(event.joinMessage());
+        if(silent(event.getPlayer()))event.joinMessage(null);
+        else instance.sendMessage(event.joinMessage());
         instance.joinInstance(event.getPlayer());
     }
 
@@ -77,7 +82,7 @@ public class InstanceListener implements Listener {
         if (instance == null) return;
 
         instance.dispatchEvent(event);
-        event.quitMessage(event.quitMessage());
+        if(silent(event.getPlayer()))event.quitMessage(null);
         instance.quitInstance(event.getPlayer());
     }
 
