@@ -4,6 +4,7 @@ import com.infernalsuite.asp.api.exceptions.CorruptedWorldException;
 import com.infernalsuite.asp.api.exceptions.NewerFormatException;
 import com.infernalsuite.asp.api.exceptions.UnknownWorldException;
 import com.infernalsuite.asp.api.exceptions.WorldLoadedException;
+import com.infernalsuite.asp.api.world.SlimeWorld;
 import com.stackmc.subserver.SubServer;
 import com.stackmc.subserver.events.InstanceChatEvent;
 import com.stackmc.subserver.events.InstanceJoinEvent;
@@ -22,9 +23,7 @@ import org.bukkit.event.Event;
 import org.bukkit.event.Listener;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -109,17 +108,6 @@ public class Instance {
             if (!Bukkit.unloadWorld(bukkitWorld, true)) {
                 Bukkit.getLogger().warning("Impossible de décharger le monde " + worldName
                         + " : il reste encore chargé en mémoire (joueurs restants ou WorldUnloadEvent annulé).");
-                return;
-            }
-
-            if (!world.isSavable()) {
-                // Don't let one failed deletion abort the cleanup of the remaining
-                // worlds/instances during onDisable.
-                try {
-                    SWMUtils.deleteWorld(worldName);
-                } catch (RuntimeException e) {
-                    Bukkit.getLogger().warning("Impossible de supprimer le monde temporaire " + worldName + " : " + e.getMessage());
-                }
             }
         });
 
@@ -139,18 +127,13 @@ public class Instance {
             destWorldName = getUniqueId().toString() + "_" + worldName;
         }
 
-        File src = new File(SWMUtils.getWorldSlimeFolder() + File.separator + worldName + ".slime");
-        File dest = new File( SWMUtils.getWorldSlimeFolder() + File.separator + destWorldName + ".slime");
-
         long startTime = System.currentTimeMillis();
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
-                if (!isSavable) {
-                    Files.copy(src.toPath(), dest.toPath());
-                }
-                var decoded=SWMUtils.getSlimePlugin().readWorld(SubServer.loader,destWorldName,!isSavable,SWMUtils.getDefaultProperties());
+                SlimeWorld source=SWMUtils.getSlimePlugin().readWorld(SubServer.loader,worldName,!isSavable,SWMUtils.getDefaultProperties());
+                SlimeWorld decoded=isSavable?source:source.clone(destWorldName);
                 Bukkit.getScheduler().runTask(plugin, () -> {
-                    if(closed){if(!isSavable)Bukkit.getScheduler().runTaskAsynchronously(plugin,()->SWMUtils.deleteWorld(destWorldName));return;}
+                    if(closed)return;
                     try {
                         SWMUtils.getSlimePlugin().loadWorld(decoded,true);
                         World world=Bukkit.getWorld(destWorldName);

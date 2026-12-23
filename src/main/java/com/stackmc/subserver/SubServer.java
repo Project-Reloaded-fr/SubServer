@@ -7,6 +7,7 @@ import com.stackmc.subserver.instance.Instance;
 import com.stackmc.subserver.instance.InstanceFactory;
 import com.stackmc.subserver.listeners.EventListener;
 import com.stackmc.subserver.listeners.InstanceListener;
+import com.stackmc.subserver.worldgen.SWMUtils;
 import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.event.Listener;
@@ -27,6 +28,7 @@ public final class SubServer extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        SWMUtils.deleteLeftoverWorlds();
         loader = new FileLoader(new File(getWorldSlimeFolder()));
         this.listeners.add(new InstanceListener(this));
         this.listeners.add(new EventListener(this));

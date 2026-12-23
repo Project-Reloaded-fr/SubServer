@@ -17,8 +17,11 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.Scanner;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class SWMUtils {
+    private static final Pattern TEMPORARY_WORLD = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}_(.+\\.slime)");
     private static String slimeFolder = null;
     public static AdvancedSlimePaperAPI getSlimePlugin() {
         return AdvancedSlimePaperAPI.instance();
@@ -61,13 +64,19 @@ public class SWMUtils {
         }
     }
 
-    public static void deleteWorld(String worldName) {
-        SlimeLoader loader = SubServer.loader;
-        try {
-            loader.deleteWorld(worldName);
-        }catch (UnknownWorldException | IOException exception) {
-            throw new RuntimeException(exception);
+    public static void deleteLeftoverWorlds() {
+        File folder = new File(getWorldSlimeFolder());
+        File[] files = folder.listFiles();
+        if (files == null) return;
+
+        int deleted = 0;
+        for (File file : files) {
+            Matcher matcher = TEMPORARY_WORLD.matcher(file.getName());
+            if (!matcher.matches() || !new File(folder, matcher.group(1)).isFile()) continue;
+            if (file.delete()) deleted++;
+            else Bukkit.getLogger().warning("Impossible de supprimer le monde temporaire " + file.getName());
         }
+        if (deleted > 0) Bukkit.getLogger().info(deleted + " mondes temporaires restants supprimés.");
     }
 
     public static void loadWorld(String worldName, boolean readOnly) throws UnknownWorldException, IOException, CorruptedWorldException, NewerFormatException, WorldLoadedException {

@@ -70,7 +70,6 @@ public class InstanceListener implements Listener {
 
         instance.dispatchEvent(event);
         if(silent(event.getPlayer()))event.joinMessage(null);
-        else instance.sendMessage(event.joinMessage());
         instance.joinInstance(event.getPlayer());
     }
 
